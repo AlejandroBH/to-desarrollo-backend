@@ -1,61 +1,26 @@
-import express from 'express';
+import { Router } from 'express';
+import { TaskController } from '../controllers/TaskController';
 import { authenticate } from '../middleware/auth';
-import { TaskService } from '../services/taskService';
-import { validateCreateTask, validateUpdateTask } from '../validators/taskValidators';
+import {
+    validateCreateTask,
+    validateUpdateTask,
+} from '../validators/taskValidators';
 
-const router = express.Router();
+const router = Router();
 
 // All routes require authentication
 router.use(authenticate);
 
 // Get tasks by project
-router.get('/project/:projectId', async (req, res) => {
-    try {
-        const tasks = await TaskService.getTasksByProject(
-            req.params.projectId,
-            req.user!.id
-        );
-        res.json(tasks);
-    } catch (error: any) {
-        const status = error.message.includes('not found') ? 404 : 403;
-        res.status(status).json({ error: error.message });
-    }
-});
+router.get('/project/:projectId', TaskController.getByProject);
 
 // Create task
-router.post('/', validateCreateTask, async (req, res) => {
-    try {
-        const task = await TaskService.createTask(req.user!.id, req.body);
-        res.status(201).json(task);
-    } catch (error: any) {
-        res.status(400).json({ error: error.message });
-    }
-});
+router.post('/', validateCreateTask, TaskController.create);
 
 // Update task
-router.put('/:id', validateUpdateTask, async (req, res) => {
-    try {
-        const task = await TaskService.updateTask(
-            String(req.params.id),
-            req.user!.id,
-            req.body
-        );
-        res.json(task);
-    } catch (error: any) {
-        const status = error.message.includes('not found') ? 404 : 403;
-        res.status(status).json({ error: error.message });
-    }
-});
+router.put('/:id', validateUpdateTask, TaskController.update);
 
 // Delete task
-router.delete('/:id', async (req, res) => {
-    try {
-        const result = await TaskService.deleteTask(String(req.params.id), req.user!.id);
-        res.json(result);
-    } catch (error: any) {
-        const status = error.message.includes('not found') ? 404 : 403;
-        res.status(status).json({ error: error.message });
-    }
-});
+router.delete('/:id', TaskController.delete);
 
 export default router;

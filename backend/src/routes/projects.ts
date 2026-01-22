@@ -1,77 +1,29 @@
-import express from "express";
-import { authenticate } from "../middleware/auth";
-import { ProjectService } from "../services/projectService";
+import { Router } from 'express';
+import { ProjectController } from '../controllers/ProjectController';
+import { authenticate } from '../middleware/auth';
 import {
   validateCreateProject,
   validateUpdateProject,
-} from "../validators/projectValidators";
+} from '../validators/projectValidators';
 
-const router = express.Router();
+const router = Router();
 
 // All routes require authentication
 router.use(authenticate);
 
 // Get user's projects
-router.get("/", async (req, res) => {
-  try {
-    const projects = await ProjectService.getUserProjects(req.user!.id);
-    res.json(projects);
-  } catch (error: any) {
-    res.status(500).json({ error: error.message });
-  }
-});
+router.get('/', ProjectController.getAll);
 
-// Get specific project
-router.get("/:id", async (req, res) => {
-  try {
-    const project = await ProjectService.getProjectById(
-      req.params.id,
-      req.user!.id,
-    );
-    res.json(project);
-  } catch (error: any) {
-    const status = error.message.includes("not found") ? 404 : 403;
-    res.status(status).json({ error: error.message });
-  }
-});
+// Get project by ID
+router.get('/:id', ProjectController.getById);
 
 // Create project
-router.post("/", validateCreateProject, async (req, res) => {
-  try {
-    const project = await ProjectService.createProject(req.user!.id, req.body);
-    res.status(201).json(project);
-  } catch (error: any) {
-    res.status(400).json({ error: error.message });
-  }
-});
+router.post('/', validateCreateProject, ProjectController.create);
 
 // Update project
-router.put("/:id", validateUpdateProject, async (req, res) => {
-  try {
-    const project = await ProjectService.updateProject(
-      String(req.params.id),
-      req.user!.id,
-      req.body,
-    );
-    res.json(project);
-  } catch (error: any) {
-    const status = error.message.includes("not found") ? 404 : 403;
-    res.status(status).json({ error: error.message });
-  }
-});
+router.put('/:id', validateUpdateProject, ProjectController.update);
 
 // Delete project
-router.delete("/:id", async (req, res) => {
-  try {
-    const result = await ProjectService.deleteProject(
-      String(req.params.id),
-      req.user!.id,
-    );
-    res.json(result);
-  } catch (error: any) {
-    const status = error.message.includes("not found") ? 404 : 403;
-    res.status(status).json({ error: error.message });
-  }
-});
+router.delete('/:id', ProjectController.delete);
 
 export default router;
