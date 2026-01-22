@@ -1,14 +1,24 @@
 import { Request, Response, NextFunction } from "express";
 import { AuthService } from "../services/authService";
 
+// User type
+interface AuthUser {
+  id: string;
+  name: string;
+  email: string;
+  avatar: string | null;
+  createdAt: Date;
+}
+
 // Extend Express Request type
 declare global {
   namespace Express {
     interface Request {
-      user?: any;
+      user?: AuthUser;
     }
   }
 }
+
 
 export const authenticate = async (
   req: Request,
@@ -30,7 +40,7 @@ export const authenticate = async (
       return res.status(401).json({ error: "User not found" });
     }
 
-    req.user = user;
+    req.user = user as AuthUser;
     next();
   } catch (error) {
     return res.status(401).json({ error: "Invalid token" });

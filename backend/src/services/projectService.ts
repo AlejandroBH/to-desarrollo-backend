@@ -1,4 +1,12 @@
-import { prisma } from "../config/database";
+import { AppDataSource } from '../config/data-source';
+import { Project } from '../entities/Project';
+import { ProjectMember, Role } from '../entities/ProjectMember';
+import { User } from '../entities/User';
+import { In } from 'typeorm';
+
+const projectRepository = AppDataSource.getRepository(Project);
+const projectMemberRepository = AppDataSource.getRepository(ProjectMember);
+const userRepository = AppDataSource.getRepository(User);
 
 export class ProjectService {
   static async createProject(
@@ -11,105 +19,70 @@ export class ProjectService {
   ) {
     const { name, description, memberEmails = [] } = projectData;
 
-    // Find users by emails
-    const members =
-      memberEmails.length > 0
-        ? await prisma.user.findMany({
-            where: { email: { in: memberEmails } },
-            select: { id: true, email: true },
-          })
-        : [];
-
-    // Create project with members
-    const project = await prisma.project.create({
-      data: {
-        name,
-        description,
-        ownerId,
-        members: {
-          create: members.map((user) => ({
-            userId: user.id,
-            role: "MEMBER" as const,
-          })),
-        },
-      },
-      include: {
-        owner: {
-          select: { id: true, name: true, email: true },
-        },
-        members: {
-          include: {
-            user: {
-              select: { id: true, name: true, email: true, avatar: true },
-            },
-          },
-        },
-        _count: {
-          select: { tasks: true },
-        },
-      },
+    // Create project
+    const project = projectRepository.create({
+      name,
+      description,
+      ownerId,
     });
 
-    return project;
+    await projectRepository.save(project);
+
+    // Find users by emails and add as members
+    if (memberEmails.length > 0) {
+      const members = await userRepository.find({
+        where: { email: In(memberEmails) },
+        select: ['id', 'email'],
+      });
+
+      const projectMembers = members.map((user) =>
+        projectMemberRepository.create({
+          projectId: project.id,
+          userId: user.id,
+          role: Role.MEMBER,
+        }),
+      );
+
+      await projectMemberRepository.save(projectMembers);
+    }
+
+    // Return project with relations
+    return await projectRepository.findOne({
+      where: { id: project.id },
+      relations: ['owner', 'members', 'members.user'],
+    });
   }
 
   static async getUserProjects(userId: string) {
-    return await prisma.project.findMany({
-      where: {
-        OR: [{ ownerId: userId }, { members: { some: { userId } } }],
-      },
-      include: {
-        owner: {
-          select: { id: true, name: true, email: true },
-        },
-        members: {
-          include: {
-            user: {
-              select: { id: true, name: true, email: true, avatar: true },
-            },
-          },
-        },
-        _count: {
-          select: { tasks: true },
-        },
-      },
-      orderBy: { updatedAt: "desc" },
-    });
+    const projects = await projectRepository
+      .createQueryBuilder('project')
+      .leftJoinAndSelect('project.owner', 'owner')
+      .leftJoinAndSelect('project.members', 'members')
+      .leftJoinAndSelect('members.user', 'user')
+      .leftJoinAndSelect('project.tasks', 'tasks')
+      .where('project.ownerId = :userId', { userId })
+      .orWhere('members.userId = :userId', { userId })
+      .getMany();
+
+    return projects;
   }
 
   static async getProjectById(projectId: string, userId: string) {
-    const project = await prisma.project.findFirst({
-      where: {
-        id: projectId,
-        OR: [{ ownerId: userId }, { members: { some: { userId } } }],
-      },
-      include: {
-        owner: {
-          select: { id: true, name: true, email: true },
-        },
-        members: {
-          include: {
-            user: {
-              select: { id: true, name: true, email: true, avatar: true },
-            },
-          },
-        },
-        tasks: {
-          include: {
-            assignee: {
-              select: { id: true, name: true, email: true, avatar: true },
-            },
-            reporter: {
-              select: { id: true, name: true, email: true },
-            },
-          },
-          orderBy: { updatedAt: "desc" },
-        },
-      },
-    });
+    const project = await projectRepository
+      .createQueryBuilder('project')
+      .leftJoinAndSelect('project.owner', 'owner')
+      .leftJoinAndSelect('project.members', 'members')
+      .leftJoinAndSelect('members.user', 'user')
+      .leftJoinAndSelect('project.tasks', 'tasks')
+      .where('project.id = :projectId', { projectId })
+      .andWhere(
+        '(project.ownerId = :userId OR members.userId = :userId)',
+        { userId },
+      )
+      .getOne();
 
     if (!project) {
-      throw new Error("Project not found or access denied");
+      throw new Error('Project not found or access denied');
     }
 
     return project;
@@ -117,50 +90,40 @@ export class ProjectService {
 
   static async updateProject(
     projectId: string,
-    ownerId: string,
+    userId: string,
     updates: {
       name?: string;
       description?: string;
     },
   ) {
-    // Verify ownership
-    const project = await prisma.project.findFirst({
-      where: { id: projectId, ownerId },
+    const project = await projectRepository.findOne({
+      where: { id: projectId, ownerId: userId },
     });
 
     if (!project) {
-      throw new Error("Project not found or not authorized");
+      throw new Error('Project not found or access denied');
     }
 
-    return await prisma.project.update({
+    Object.assign(project, updates);
+    await projectRepository.save(project);
+
+    return await projectRepository.findOne({
       where: { id: projectId },
-      data: updates,
-      include: {
-        owner: { select: { id: true, name: true, email: true } },
-        members: {
-          include: {
-            user: {
-              select: { id: true, name: true, email: true, avatar: true },
-            },
-          },
-        },
-      },
+      relations: ['owner', 'members', 'members.user'],
     });
   }
 
-  static async deleteProject(projectId: string, ownerId: string) {
-    const project = await prisma.project.findFirst({
-      where: { id: projectId, ownerId },
+  static async deleteProject(projectId: string, userId: string) {
+    const project = await projectRepository.findOne({
+      where: { id: projectId, ownerId: userId },
     });
 
     if (!project) {
-      throw new Error("Project not found or not authorized");
+      throw new Error('Project not found or access denied');
     }
 
-    await prisma.project.delete({
-      where: { id: projectId },
-    });
+    await projectRepository.remove(project);
 
-    return { message: "Project deleted successfully" };
+    return { message: 'Project deleted successfully' };
   }
 }

@@ -14,7 +14,7 @@ router.use(authenticate);
 // Get user's projects
 router.get("/", async (req, res) => {
   try {
-    const projects = await ProjectService.getUserProjects(req.user.id);
+    const projects = await ProjectService.getUserProjects(req.user!.id);
     res.json(projects);
   } catch (error: any) {
     res.status(500).json({ error: error.message });
@@ -26,7 +26,7 @@ router.get("/:id", async (req, res) => {
   try {
     const project = await ProjectService.getProjectById(
       req.params.id,
-      req.user.id,
+      req.user!.id,
     );
     res.json(project);
   } catch (error: any) {
@@ -38,7 +38,7 @@ router.get("/:id", async (req, res) => {
 // Create project
 router.post("/", validateCreateProject, async (req, res) => {
   try {
-    const project = await ProjectService.createProject(req.user.id, req.body);
+    const project = await ProjectService.createProject(req.user!.id, req.body);
     res.status(201).json(project);
   } catch (error: any) {
     res.status(400).json({ error: error.message });
@@ -49,8 +49,8 @@ router.post("/", validateCreateProject, async (req, res) => {
 router.put("/:id", validateUpdateProject, async (req, res) => {
   try {
     const project = await ProjectService.updateProject(
-      req.params.id,
-      req.user.id,
+      String(req.params.id),
+      req.user!.id,
       req.body,
     );
     res.json(project);
@@ -64,8 +64,8 @@ router.put("/:id", validateUpdateProject, async (req, res) => {
 router.delete("/:id", async (req, res) => {
   try {
     const result = await ProjectService.deleteProject(
-      req.params.id,
-      req.user.id,
+      String(req.params.id),
+      req.user!.id,
     );
     res.json(result);
   } catch (error: any) {

@@ -1,7 +1,10 @@
-import bcrypt from "bcryptjs";
-import jwt from "jsonwebtoken";
-import { prisma } from "../config/database";
-import { config } from "../config/environment";
+import bcrypt from 'bcryptjs';
+import jwt from 'jsonwebtoken';
+import { AppDataSource } from '../config/data-source';
+import { User } from '../entities/User';
+import { config } from '../config/environment';
+
+const userRepository = AppDataSource.getRepository(User);
 
 export class AuthService {
   static async register(userData: {
@@ -12,93 +15,86 @@ export class AuthService {
     const { name, email, password } = userData;
 
     // Check if user exists
-    const existingUser = await prisma.user.findUnique({
+    const existingUser = await userRepository.findOne({
       where: { email },
     });
 
     if (existingUser) {
-      throw new Error("User already exists");
+      throw new Error('User already exists');
     }
 
     // Hash password
     const hashedPassword = await bcrypt.hash(password, 12);
 
     // Create user
-    const user = await prisma.user.create({
-      data: {
-        name,
-        email,
-        password: hashedPassword,
-      },
-      select: {
-        id: true,
-        name: true,
-        email: true,
-        createdAt: true,
-      },
+    const user = userRepository.create({
+      name,
+      email,
+      password: hashedPassword,
     });
+
+    await userRepository.save(user);
+
+    // Remove password from response
+    const { password: _, ...userWithoutPassword } = user;
 
     // Generate token
     const token = this.generateToken(user.id);
 
-    return { user, token };
+    return { user: userWithoutPassword, token };
   }
 
   static async login(credentials: { email: string; password: string }) {
     const { email, password } = credentials;
 
     // Find user
-    const user = await prisma.user.findUnique({
+    const user = await userRepository.findOne({
       where: { email },
     });
 
     if (!user) {
-      throw new Error("Invalid credentials");
+      throw new Error('Invalid credentials');
     }
 
-    // Check password
+    // Verify password
     const isValidPassword = await bcrypt.compare(password, user.password);
+
     if (!isValidPassword) {
-      throw new Error("Invalid credentials");
+      throw new Error('Invalid credentials');
     }
+
+    // Remove password from response
+    const { password: _, ...userWithoutPassword } = user;
 
     // Generate token
     const token = this.generateToken(user.id);
 
-    return {
-      user: {
-        id: user.id,
-        name: user.name,
-        email: user.email,
-      },
-      token,
-    };
+    return { user: userWithoutPassword, token };
+  }
+
+  static async getUserById(userId: string) {
+    const user = await userRepository.findOne({
+      where: { id: userId },
+      select: ['id', 'name', 'email', 'avatar', 'createdAt'],
+    });
+
+    return user;
   }
 
   static generateToken(userId: string): string {
-    return jwt.sign({ userId }, config.jwtSecret, {
-      expiresIn: config.jwtExpiresIn,
-    });
+    // @ts-expect-error - TypeScript tiene problemas con la inferencia de tipos de jsonwebtoken
+    return jwt.sign(
+      { userId },
+      config.jwtSecret,
+      { expiresIn: config.jwtExpiresIn }
+    );
   }
 
   static verifyToken(token: string) {
     try {
       return jwt.verify(token, config.jwtSecret) as { userId: string };
     } catch (error) {
-      throw new Error("Invalid token");
+      throw new Error('Invalid token');
     }
-  }
-
-  static async getUserById(id: string) {
-    return await prisma.user.findUnique({
-      where: { id },
-      select: {
-        id: true,
-        name: true,
-        email: true,
-        avatar: true,
-        createdAt: true,
-      },
-    });
   }
 }
