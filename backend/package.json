@@ -11,9 +11,10 @@
     "lint:fix": "eslint src --ext .ts --fix",
     "test": "jest",
     "test:coverage": "jest --coverage",
-    "db:migrate": "prisma migrate dev",
-    "db:generate": "prisma generate",
-    "db:seed": "tsx prisma/seed.ts"
+    "typeorm": "typeorm-ts-node-commonjs -d src/config/data-source.ts",
+    "db:migrate": "npm run typeorm migration:run",
+    "db:generate": "npm run typeorm migration:generate --",
+    "db:revert": "npm run typeorm migration:revert"
   },
   "keywords": [],
   "author": "Alejandro Barrera <alejandro91dark@hotmail.es>",
